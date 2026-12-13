@@ -9,4 +9,6 @@ if %errorlevel% neq 0 (
 )
 echo [完成] 已生成: target\release\lanpad-server.exe
 echo [提示] 首次运行请放行 Windows 防火墙端口: TCP 45678 / UDP 45679 / UDP 45680
+echo [服务] 如需锁屏远程控制与开机自启，请以管理员身份运行:
+echo        sc create LanPadSvc binPath= "\"%cd%\target\release\lanpad-server.exe\" --service" start= auto obj= LocalSystem
 pause
