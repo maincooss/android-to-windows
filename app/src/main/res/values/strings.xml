@@ -1,0 +1,132 @@
+<resources>
+    <string name="app_name">LanPad</string>
+
+    <!-- Navigation -->
+    <string name="nav_quick">常用</string>
+    <string name="nav_trackpad">触控板</string>
+    <string name="nav_deck">自定义</string>
+
+    <!-- Header & Connection Status -->
+    <string name="status_connected">已连接</string>
+    <string name="status_connecting">连接中…</string>
+    <string name="status_udp_ready">UDP 就绪</string>
+    <string name="status_disconnected">未连接</string>
+    <string name="status_no_host">未配置主机</string>
+    <string name="protocol_udp">UDP</string>
+    <string name="protocol_tcp">TCP</string>
+    <string name="protocol_hybrid">双通道</string>
+    <string name="cd_open_connection">打开连接与设置</string>
+    <string name="cd_switch_protocol">切换传输协议</string>
+    <string name="cd_ping_now">立即测速</string>
+    <string name="cd_back">返回</string>
+
+    <!-- Quick Actions -->
+    <string name="section_power">电源与唤醒</string>
+    <string name="action_wol">开机</string>
+    <string name="action_shutdown">关机</string>
+    <string name="action_restart">重启</string>
+    <string name="action_sleep">睡眠</string>
+    <string name="action_lock">锁屏</string>
+    <string name="action_screen_off">息屏</string>
+
+    <string name="section_audio_display">音量与亮度</string>
+    <string name="label_volume">系统音量</string>
+    <string name="label_brightness">屏幕亮度</string>
+    <string name="action_mute">静音</string>
+    <string name="action_prev_track">上一曲</string>
+    <string name="action_play_pause">播放/暂停</string>
+    <string name="action_next_track">下一曲</string>
+    <string name="action_stop_media">停止</string>
+
+    <string name="section_clipboard">编辑与剪贴板</string>
+    <string name="action_copy">复制</string>
+    <string name="action_paste">粘贴</string>
+    <string name="action_cut">剪切</string>
+    <string name="action_undo">撤销</string>
+    <string name="action_redo">重做</string>
+    <string name="action_select_all">全选</string>
+    <string name="action_save">保存</string>
+    <string name="action_find">查找</string>
+
+    <string name="section_text_push">快捷输入与剪贴板推送</string>
+    <string name="hint_send_text">输入文字或命令，实时发送到电脑…</string>
+    <string name="btn_send_text">发送</string>
+    <string name="btn_push_clipboard">发送手机剪贴板</string>
+    <string name="label_append_enter">发送后回车</string>
+
+    <string name="section_window">窗口与演示</string>
+    <string name="action_desktop">桌面</string>
+    <string name="action_task_view">任务视图</string>
+    <string name="action_alt_tab">切窗口</string>
+    <string name="action_close_window">关窗口</string>
+    <string name="action_screenshot">截屏</string>
+    <string name="action_task_mgr">任务管理</string>
+    <string name="action_ppt_start">放映</string>
+    <string name="action_ppt_prev">上页</string>
+    <string name="action_ppt_next">下页</string>
+    <string name="action_ppt_black">黑屏</string>
+
+    <string name="section_timer_shutdown">定时关机</string>
+    <string name="timer_30">30分</string>
+    <string name="timer_60">60分</string>
+    <string name="timer_120">120分</string>
+    <string name="timer_cancel">取消定时</string>
+
+    <!-- Trackpad -->
+    <string name="trackpad_hint_idle">单指移动 · 轻点左键 · 双击双击\n双指轻点右键 · 双指滑动滚轮 · 双指捏合缩放</string>
+    <string name="trackpad_mode_drag_lock">拖拽锁定</string>
+    <string name="trackpad_mode_keyboard">键盘</string>
+    <string name="trackpad_mode_air_mouse">飞鼠</string>
+    <string name="trackpad_mode_fullscreen">全屏</string>
+    <string name="trackpad_mode_exit_fullscreen">退出</string>
+    <string name="trackpad_left_btn">左键</string>
+    <string name="trackpad_mid_btn">中键</string>
+    <string name="trackpad_right_btn">右键</string>
+    <string name="trackpad_sensitivity">灵敏度</string>
+    <string name="trackpad_scroll_strip">滚动条</string>
+    <string name="trackpad_keyboard_hint">输入发送到电脑光标处…</string>
+    <string name="air_mouse_unavailable">当前设备没有陀螺仪传感器</string>
+
+    <!-- Custom Deck -->
+    <string name="deck_edit_layout">编辑</string>
+    <string name="deck_done_editing">完成</string>
+    <string name="deck_add_button">添加按钮</string>
+    <string name="deck_empty_title">此分组暂无按钮</string>
+    <string name="deck_empty_desc">点击右上角“添加按钮”或从下方模板快捷添加，创建你的专属快捷键面板。</string>
+    <string name="deck_drag_tip">长按并拖动按钮即可自由调整位置，支持 1x1 与 2x1 键帽</string>
+    <string name="deck_templates">快捷模板（点按或拖入添加）</string>
+    <string name="deck_all_group">全部</string>
+    <string name="deck_new_group">新分组</string>
+    <string name="deck_export">导出</string>
+    <string name="deck_import">导入</string>
+
+    <!-- Connection & Settings -->
+    <string name="conn_title">连接与设置</string>
+    <string name="conn_hosts">电脑主机</string>
+    <string name="conn_discover">扫描局域网</string>
+    <string name="conn_discovering">正在扫描…</string>
+    <string name="conn_add_host">添加主机</string>
+    <string name="conn_protocol_title">传输协议（无加密局域网直连）</string>
+    <string name="conn_protocol_udp_desc">零握手、无队头阻塞，最适合触控板/滚轮/缩放极速操作</string>
+    <string name="conn_protocol_tcp_desc">长连接 + TCP_NODELAY，可靠有序送达，适合快捷键/宏</string>
+    <string name="conn_protocol_hybrid_desc">智能分流：触控与滑动走 UDP，按键/宏/电源指令走 TCP</string>
+    <string name="conn_tuning_title">操作调校</string>
+    <string name="conn_cursor_sens">光标灵敏度</string>
+    <string name="conn_scroll_sens">滚轮灵敏度</string>
+    <string name="conn_zoom_sens">捏合缩放灵敏度</string>
+    <string name="conn_acceleration">光标动态加速度</string>
+    <string name="conn_natural_scroll">自然滚动方向</string>
+    <string name="conn_haptics">按键与手势触觉反馈</string>
+    <string name="conn_keep_awake">控制时保持屏幕常亮</string>
+    <string name="conn_theme_title">界面外观</string>
+    <string name="conn_server_title">Windows 端配套程序（100% Rust）</string>
+    <string name="conn_server_desc">零第三方依赖纯 Rust 标准库 + Win32 原生 FFI，导出 Cargo.toml 与 src/main.rs 执行 cargo build --release 即可生成超小低延迟单文件 .exe。</string>
+    <string name="conn_view_script">查看与导出 Rust 源码</string>
+
+    <!-- Dialogs -->
+    <string name="dialog_cancel">取消</string>
+    <string name="dialog_confirm">确认</string>
+    <string name="dialog_save">保存</string>
+    <string name="dialog_delete">删除</string>
+    <string name="confirm_shutdown_title">确认执行电源操作？</string>
+</resources>

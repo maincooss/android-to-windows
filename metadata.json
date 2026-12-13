@@ -1,0 +1,6 @@
+{
+  "name": "LanPad",
+  "description": "局域网低延迟电脑遥控器，支持 TCP/UDP 双协议、多指触摸板、捏合缩放与自定义快捷键面板",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
