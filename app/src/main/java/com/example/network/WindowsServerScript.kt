@@ -538,6 +538,24 @@ mod win32 {
             "SCREENOFF" => unsafe {
                 SendMessageW(HWND_BROADCAST, WM_SYSCOMMAND, SC_MONITORPOWER, 2);
             },
+            "WAKE" => {
+                mouse_move(1, 0);
+                mouse_move(-1, 0);
+                tap_vk(0x20);
+            }
+            s if s.starts_with("UNLOCK:") => {
+                eprintln!("[WARN] 收到 P:UNLOCK 指令：Windows 安全桌面 (Winlogon) 默认拦截普通用户态 SendInput，若锁屏无响应请使用远程桌面 (RDP)、SYSTEM 服务或硬件 HID/KVM 解锁。");
+                mouse_move(1, 0);
+                mouse_move(-1, 0);
+                tap_vk(0x20);
+                std::thread::sleep(std::time::Duration::from_millis(450));
+                let pwd = crate::unescape_text(&s[7..]);
+                if !pwd.is_empty() {
+                    send_unicode_text(&pwd);
+                    std::thread::sleep(std::time::Duration::from_millis(80));
+                    tap_vk(0x0D);
+                }
+            }
             s if s.starts_with("TIMER:") => {
                 if let Ok(mins) = s[6..].parse::<i64>() {
                     if mins <= 0 {

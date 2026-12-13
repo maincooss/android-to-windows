@@ -13,9 +13,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,7 +52,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -105,6 +103,7 @@ fun TrackpadScreen(
     val haptic = rememberHapticSender(settings.hapticsEnabled)
 
     var dragLock by remember { mutableStateOf(false) }
+    var suppressLeftUp by remember { mutableStateOf(false) }
     var showKeyboard by remember { mutableStateOf(false) }
     var showTuning by remember { mutableStateOf(false) }
     var airMouseEnabled by remember { mutableStateOf(false) }
@@ -734,12 +733,21 @@ fun TrackpadScreen(
                 activeHighlight = dragLock,
                 accent = if (dragLock) console.tcpAmber else MaterialTheme.colorScheme.primary,
                 onPressChanged = { pressed ->
-                    if (dragLock && pressed) {
-                        dragLock = false
-                        onSendCommand(RemoteCommand.ButtonState(MouseButton.LEFT, false))
-                    } else if (!dragLock) {
-                        if (pressed) haptic(false)
-                        onSendCommand(RemoteCommand.ButtonState(MouseButton.LEFT, pressed))
+                    if (pressed) {
+                        if (dragLock) {
+                            dragLock = false
+                            suppressLeftUp = true
+                            onSendCommand(RemoteCommand.ButtonState(MouseButton.LEFT, false))
+                        } else {
+                            haptic(false)
+                            onSendCommand(RemoteCommand.ButtonState(MouseButton.LEFT, true))
+                        }
+                    } else {
+                        if (suppressLeftUp) {
+                            suppressLeftUp = false
+                        } else if (!dragLock) {
+                            onSendCommand(RemoteCommand.ButtonState(MouseButton.LEFT, false))
+                        }
                     }
                 },
                 modifier = Modifier.weight(1.35f).testTag("btn_mouse_left")
@@ -775,11 +783,16 @@ private fun MousePressButton(
     modifier: Modifier = Modifier
 ) {
     val console = LocalConsoleColors.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
+    var pressed by remember { mutableStateOf(false) }
+    val latestOnPressChanged by rememberUpdatedState(onPressChanged)
 
-    LaunchedEffect(pressed) {
-        onPressChanged(pressed)
+    DisposableEffect(Unit) {
+        onDispose {
+            if (pressed) {
+                pressed = false
+                latestOnPressChanged(false)
+            }
+        }
     }
 
     val shape = RoundedCornerShape(14.dp)
@@ -798,11 +811,18 @@ private fun MousePressButton(
                 ),
                 shape
             )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = {}
-            ),
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    pressed = true
+                    latestOnPressChanged(true)
+                    waitForUpOrCancellation()
+                    if (pressed) {
+                        pressed = false
+                        latestOnPressChanged(false)
+                    }
+                }
+            },
         contentAlignment = Alignment.Center
     ) {
         Text(

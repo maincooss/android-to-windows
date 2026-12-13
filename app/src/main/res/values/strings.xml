@@ -27,7 +27,12 @@
     <string name="action_restart">重启</string>
     <string name="action_sleep">睡眠</string>
     <string name="action_lock">锁屏</string>
+    <string name="action_unlock">解锁</string>
     <string name="action_screen_off">息屏</string>
+    <string name="unlock_dialog_title">唤醒与远程解锁</string>
+    <string name="unlock_wake_btn">仅唤醒屏幕</string>
+    <string name="unlock_send_btn">尝试发送解锁</string>
+    <string name="unlock_password_hint">临时输入锁屏密码 / PIN（不保存）</string>
 
     <string name="section_audio_display">音量与亮度</string>
     <string name="label_volume">系统音量</string>

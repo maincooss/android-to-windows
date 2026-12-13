@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.FindInPage
 import androidx.compose.material.icons.rounded.KeyboardReturn
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.ModeStandby
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -56,6 +57,8 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TvOff
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WifiFind
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -85,6 +88,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -119,6 +125,7 @@ fun QuickActionsScreen(
     var inputText by remember { mutableStateOf("") }
     var appendEnter by remember { mutableStateOf(false) }
     var pendingPowerConfirm by remember { mutableStateOf<PowerAction?>(null) }
+    var showUnlockDialog by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -184,7 +191,7 @@ fun QuickActionsScreen(
                     ) {
                         TactileKeyButton(
                             label = stringResource(R.string.action_wol),
-                            subtitle = "MagicPkt",
+                            subtitle = "WOL",
                             icon = Icons.Rounded.PowerSettingsNew,
                             accent = console.onlineGreen,
                             height = 66.dp,
@@ -193,6 +200,18 @@ fun QuickActionsScreen(
                                 onSendWol()
                             },
                             modifier = Modifier.weight(1f).testTag("btn_power_wol")
+                        )
+                        TactileKeyButton(
+                            label = stringResource(R.string.action_unlock),
+                            subtitle = "唤醒/PIN",
+                            icon = Icons.Rounded.LockOpen,
+                            accent = console.onlineGreen,
+                            height = 66.dp,
+                            onClick = {
+                                haptic(false)
+                                showUnlockDialog = true
+                            },
+                            modifier = Modifier.weight(1f).testTag("btn_power_unlock")
                         )
                         TactileKeyButton(
                             label = stringResource(R.string.action_lock),
@@ -208,7 +227,7 @@ fun QuickActionsScreen(
                         )
                         TactileKeyButton(
                             label = stringResource(R.string.action_screen_off),
-                            subtitle = "熄灭显示",
+                            subtitle = "息屏",
                             icon = Icons.Rounded.TvOff,
                             height = 66.dp,
                             onClick = {
@@ -849,4 +868,132 @@ fun QuickActionsScreen(
             }
         )
     }
+
+    if (showUnlockDialog) {
+        UnlockDialog(
+            onWake = {
+                haptic(false)
+                onSendCommand(RemoteCommand.WakeScreen)
+                onShowToast("已发送唤醒屏幕指令")
+            },
+            onSendUnlock = { password ->
+                haptic(true)
+                onSendCommand(RemoteCommand.Unlock(password))
+                showUnlockDialog = false
+                onShowToast("已发送唤醒与解锁序列（需重编 Rust 端）")
+            },
+            onDismiss = { showUnlockDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun UnlockDialog(
+    onWake: () -> Unit,
+    onSendUnlock: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val console = LocalConsoleColors.current
+    var password by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
+
+    val sendIfNotEmpty = {
+        val current = password
+        if (current.isNotEmpty()) {
+            password = ""
+            onSendUnlock(current)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = {
+            password = ""
+            onDismiss()
+        },
+        icon = {
+            Icon(
+                imageVector = Icons.Rounded.LockOpen,
+                contentDescription = null,
+                tint = console.onlineGreen
+            )
+        },
+        title = { Text(stringResource(R.string.unlock_dialog_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = onWake,
+                    modifier = Modifier.fillMaxWidth().testTag("btn_unlock_wake")
+                ) {
+                    Text(stringResource(R.string.unlock_wake_btn))
+                }
+
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text(stringResource(R.string.unlock_password_hint)) },
+                    singleLine = true,
+                    visualTransformation = if (passwordVisible) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
+                    },
+                    trailingIcon = {
+                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                            Icon(
+                                imageVector = if (passwordVisible) {
+                                    Icons.Rounded.VisibilityOff
+                                } else {
+                                    Icons.Rounded.Visibility
+                                },
+                                contentDescription = if (passwordVisible) "隐藏密码" else "显示密码"
+                            )
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Send
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onSend = { sendIfNotEmpty() }
+                    ),
+                    modifier = Modifier.fillMaxWidth().testTag("input_unlock_password")
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = console.tcpAmber.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, console.tcpAmber.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Windows 锁屏界面运行在独立的 Winlogon 安全桌面，系统默认会拦截普通权限程序的模拟按键。密码仅在内存中发送一次，不会保存到手机或电脑。\n如需稳定解锁带密码的锁屏，建议使用 Windows 远程桌面 (RDP)、将服务端运行在 SYSTEM 服务（切换至 winsta0\\Winlogon），或使用蓝牙 HID / 硬件 KVM。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        lineHeight = 17.sp,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = sendIfNotEmpty,
+                enabled = password.isNotEmpty(),
+                modifier = Modifier.testTag("btn_unlock_send")
+            ) {
+                Text(stringResource(R.string.unlock_send_btn), fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = {
+                    password = ""
+                    onDismiss()
+                },
+                modifier = Modifier.testTag("btn_unlock_cancel")
+            ) {
+                Text(stringResource(R.string.dialog_cancel))
+            }
+        }
+    )
 }

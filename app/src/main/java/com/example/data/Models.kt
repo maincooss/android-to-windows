@@ -78,6 +78,8 @@ sealed class RemoteCommand(val isContinuous: Boolean = false) {
     data class Hotkey(val combo: String) : RemoteCommand()
     data class TextInput(val text: String, val pressEnter: Boolean = false) : RemoteCommand()
     data class Power(val action: PowerAction) : RemoteCommand()
+    data object WakeScreen : RemoteCommand()
+    data class Unlock(val password: String) : RemoteCommand()
     data class TimerShutdown(val minutes: Int) : RemoteCommand() // 0 = cancel
     data class Command(val commandLine: String) : RemoteCommand()
     data class Macro(val sequence: String) : RemoteCommand()
@@ -103,6 +105,11 @@ sealed class RemoteCommand(val isContinuous: Boolean = false) {
             "T:$suffix:$escaped"
         }
         is Power -> "P:${action.wireCode}"
+        is WakeScreen -> "P:WAKE"
+        is Unlock -> {
+            val escaped = password.replace("\\", "\\\\").replace("\r", "").replace("\n", "\\n")
+            "P:UNLOCK:$escaped"
+        }
         is TimerShutdown -> "P:TIMER:${minutes.coerceAtLeast(0)}"
         is Command -> "CMD:${commandLine.replace("\n", " ").trim()}"
         is Macro -> "MACRO:${sequence.replace("\n", "").trim()}"
