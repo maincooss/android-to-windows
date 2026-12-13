@@ -1,3 +1,5 @@
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 // LanPad Windows Companion Server — 100% Pure Rust (Zero external crates)
 // -----------------------------------------------------------------------
 // 目录结构:
@@ -18,17 +20,60 @@
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream, UdpSocket};
-use std::thread;
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(windows)]
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::AtomicI32;
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const TCP_PORT: u16 = 45678;
 const UDP_PORT: u16 = 45679;
 const DISCOVERY_PORT: u16 = 45680;
 
+static SERVICE_LOG_ENABLED: AtomicBool = AtomicBool::new(false);
+
 #[cfg(windows)]
 static CACHED_BRIGHTNESS: AtomicI32 = AtomicI32::new(70);
+
+fn service_log_path() -> std::path::PathBuf {
+    #[cfg(windows)]
+    {
+        let sys_temp = std::path::PathBuf::from(r"C:\Windows\Temp");
+        if sys_temp.is_dir() {
+            return sys_temp.join("lanpad-service.log");
+        }
+    }
+    std::env::temp_dir().join("lanpad-service.log")
+}
+
+fn enable_service_logging() {
+    SERVICE_LOG_ENABLED.store(true, Ordering::Relaxed);
+    let path = service_log_path();
+    if let Ok(meta) = std::fs::metadata(&path) {
+        if meta.len() > 262_144 {
+            let _ = std::fs::write(&path, b"");
+        }
+    }
+}
+
+fn log_service(msg: &str) {
+    if !SERVICE_LOG_ENABLED.load(Ordering::Relaxed) {
+        return;
+    }
+    let path = service_log_path();
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let secs = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let _ = writeln!(file, "[{secs}] {msg}");
+    }
+}
 
 #[cfg(windows)]
 mod win32 {
@@ -247,7 +292,9 @@ mod win32 {
     #[link(name = "kernel32")]
     extern "system" {
         fn GetCurrentProcess() -> *mut c_void;
+        fn GetCurrentProcessId() -> u32;
         fn GetCurrentThreadId() -> u32;
+        fn ProcessIdToSessionId(dw_process_id: u32, p_session_id: *mut u32) -> i32;
         fn CloseHandle(h_object: *mut c_void) -> i32;
         fn GetLastError() -> u32;
         fn CreateEventW(
@@ -330,6 +377,21 @@ mod win32 {
 
     pub fn enable_worker_mode() {
         IS_WORKER_MODE.store(true, Ordering::Relaxed);
+        crate::enable_service_logging();
+    }
+
+    pub fn current_pid() -> u32 {
+        unsafe { GetCurrentProcessId() }
+    }
+
+    pub fn current_session_id() -> u32 {
+        let mut sid: u32 = 0;
+        let ok = unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &mut sid) };
+        if ok != 0 {
+            sid
+        } else {
+            INVALID_SESSION_ID
+        }
     }
 
     fn desktop_name(hdesk: *mut c_void) -> Option<Vec<u16>> {
@@ -469,6 +531,13 @@ mod win32 {
 
         let exe_wide = to_wide(&exe_path);
         let cmd_str = format!("\"{exe_path}\" --worker");
+        let cur_dir_wide = std::path::Path::new(&exe_path)
+            .parent()
+            .map(|p| to_wide(&p.to_string_lossy()));
+        let cur_dir_ptr = cur_dir_wide
+            .as_ref()
+            .map(|v| v.as_ptr())
+            .unwrap_or(null());
         let desktops = ["winsta0\\Default", "winsta0\\Winlogon"];
         let mut spawned: *mut c_void = null_mut();
 
@@ -488,7 +557,7 @@ mod win32 {
                 0,
                 CREATE_NO_WINDOW | NORMAL_PRIORITY_CLASS,
                 null_mut(),
-                null(),
+                cur_dir_ptr,
                 &si,
                 &mut pi,
             );
@@ -496,8 +565,17 @@ mod win32 {
                 if !pi.h_thread.is_null() {
                     CloseHandle(pi.h_thread);
                 }
+                crate::log_service(&format!(
+                    "worker spawned pid={} session={session_id} desktop={desk}",
+                    pi.dw_process_id
+                ));
                 spawned = pi.h_process;
                 break;
+            } else {
+                let err = GetLastError();
+                crate::log_service(&format!(
+                    "CreateProcessAsUserW failed session={session_id} desktop={desk} err={err}"
+                ));
             }
         }
 
@@ -507,6 +585,12 @@ mod win32 {
 
     extern "system" fn service_main(_argc: u32, _argv: *mut *mut u16) {
         unsafe {
+            crate::enable_service_logging();
+            crate::log_service(&format!(
+                "service_main started pid={} session={}",
+                current_pid(),
+                current_session_id()
+            ));
             let svc_name = to_wide("LanPadSvc");
             let status_handle =
                 RegisterServiceCtrlHandlerW(svc_name.as_ptr(), Some(service_ctrl_handler));
@@ -538,6 +622,9 @@ mod win32 {
                     if !worker_handle.is_null() {
                         let alive = WaitForSingleObject(worker_handle, 0) == WAIT_TIMEOUT;
                         if !alive || active_session != worker_session {
+                            crate::log_service(&format!(
+                                "worker recycle alive={alive} old_session={worker_session} active_session={active_session}"
+                            ));
                             if alive {
                                 TerminateProcess(worker_handle, 0);
                                 WaitForSingleObject(worker_handle, 1500);
@@ -562,6 +649,7 @@ mod win32 {
             }
 
             report_service_status(SERVICE_STOP_PENDING, 0, 3000);
+            crate::log_service("service stopping");
             if !worker_handle.is_null() {
                 TerminateProcess(worker_handle, 0);
                 WaitForSingleObject(worker_handle, 2000);
@@ -1054,7 +1142,10 @@ mod win32 {
                 tap_vk(0x20);
             }
             s if s.starts_with("UNLOCK:") => {
-                eprintln!("[INFO] 正在尝试唤醒并输入锁屏密码 (P:UNLOCK)；若未以 LocalSystem 服务模式启动，Windows 安全桌面 (Winlogon) 会拦截模拟按键。");
+                crate::log_service("power UNLOCK attempt (switching to input desktop)");
+                if !IS_WORKER_MODE.load(Ordering::Relaxed) {
+                    eprintln!("[INFO] 正在尝试唤醒并输入锁屏密码 (P:UNLOCK)；若未以 LocalSystem 服务模式启动，Windows 安全桌面 (Winlogon) 会拦截模拟按键。");
+                }
                 mouse_move(1, 0);
                 mouse_move(-1, 0);
                 tap_vk(0x20);
@@ -1332,27 +1423,48 @@ fn get_mac_address() -> String {
 }
 
 fn bind_tcp_retry(port: u16) -> TcpListener {
-    for _ in 0..20 {
-        if let Ok(listener) = TcpListener::bind(("0.0.0.0", port)) {
-            return listener;
+    for attempt in 1..=20 {
+        match TcpListener::bind(("0.0.0.0", port)) {
+            Ok(listener) => {
+                log_service(&format!("TCP {port} bound OK (attempt {attempt})"));
+                return listener;
+            }
+            Err(e) => {
+                if attempt == 1 || attempt == 20 {
+                    log_service(&format!("TCP {port} bind failed (attempt {attempt}): {e}"));
+                }
+                thread::sleep(Duration::from_millis(250));
+            }
         }
-        thread::sleep(Duration::from_millis(250));
     }
     TcpListener::bind(("0.0.0.0", port)).expect("无法绑定 TCP 端口 45678")
 }
 
-fn bind_udp_retry(port: u16) -> UdpSocket {
-    for _ in 0..20 {
-        if let Ok(sock) = UdpSocket::bind(("0.0.0.0", port)) {
-            return sock;
+fn bind_udp_retry(port: u16, label: &str) -> UdpSocket {
+    for attempt in 1..=20 {
+        match UdpSocket::bind(("0.0.0.0", port)) {
+            Ok(sock) => {
+                log_service(&format!("{label} UDP {port} bound OK (attempt {attempt})"));
+                return sock;
+            }
+            Err(e) => {
+                if attempt == 1 || attempt == 20 {
+                    log_service(&format!(
+                        "{label} UDP {port} bind failed (attempt {attempt}): {e}"
+                    ));
+                }
+                thread::sleep(Duration::from_millis(250));
+            }
         }
-        thread::sleep(Duration::from_millis(250));
     }
     UdpSocket::bind(("0.0.0.0", port)).expect("无法绑定 UDP 端口")
 }
 
 fn handle_tcp_client(stream: TcpStream) {
     let _ = stream.set_nodelay(true);
+    if let Ok(peer) = stream.peer_addr() {
+        log_service(&format!("TCP client connected: {peer}"));
+    }
     let mut writer = match stream.try_clone() {
         Ok(s) => s,
         Err(_) => return,
@@ -1381,7 +1493,7 @@ fn run_tcp_server() {
 }
 
 fn run_udp_server() {
-    let sock = bind_udp_retry(UDP_PORT);
+    let sock = bind_udp_retry(UDP_PORT, "Control");
     let mut buf = [0u8; 4096];
     loop {
         if let Ok((n, src)) = sock.recv_from(&mut buf) {
@@ -1397,16 +1509,27 @@ fn run_udp_server() {
 }
 
 fn run_discovery_server() {
-    let sock = bind_udp_retry(DISCOVERY_PORT);
+    let sock = bind_udp_retry(DISCOVERY_PORT, "Discovery");
+    let _ = sock.set_broadcast(true);
     let host = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Windows-PC".to_string());
-    let mac = get_mac_address();
-    let offer = format!("LANPAD_OFFER|{host}|{TCP_PORT}|{UDP_PORT}|{mac}|Windows\n");
-    let offer_bytes = offer.as_bytes();
+    // 异步获取 MAC，绝不阻塞局域网发现端口立即响应
+    let mac = Arc::new(Mutex::new(String::new()));
+    let mac_bg = Arc::clone(&mac);
+    thread::spawn(move || {
+        let detected = get_mac_address();
+        if let Ok(mut g) = mac_bg.lock() {
+            *g = detected;
+        }
+    });
     let mut buf = [0u8; 256];
     loop {
         if let Ok((n, src)) = sock.recv_from(&mut buf) {
             if buf[..n].windows(15).any(|w| w == b"LANPAD_DISCOVER") {
-                let _ = sock.send_to(offer_bytes, src);
+                let cur_mac = mac.lock().map(|g| g.clone()).unwrap_or_default();
+                let offer =
+                    format!("LANPAD_OFFER|{host}|{TCP_PORT}|{UDP_PORT}|{cur_mac}|Windows\n");
+                let _ = sock.send_to(offer.as_bytes(), src);
+                log_service(&format!("DISCOVER replied to {src}"));
             }
         }
     }
@@ -1440,6 +1563,11 @@ fn main() {
     {
         if is_worker {
             win32::enable_worker_mode();
+            log_service(&format!(
+                "worker started pid={} session={}",
+                win32::current_pid(),
+                win32::current_session_id()
+            ));
             run_servers(false);
             return;
         }
